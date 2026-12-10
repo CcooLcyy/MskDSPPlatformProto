@@ -10,6 +10,10 @@ service TemplateCatalog {
   // 查询当前或指定历史版本；不存在的模板/版本返回 NOT_FOUND。
   // 已删除模板仅可按显式版本读取历史，历史不受回收站清理影响，仍须会话鉴权。
   rpc GetTemplate(GetTemplateRequest) returns (TemplateRecord);
+  // 返回当前有效的 DLT645 PCD 模板。单点和数据块子项均计入 point_count。
+  rpc ListPcdTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
+  // 读取 DLT645 PCD 模板的当前版本或目录中所选版本，使用与 Modbus 目录相同的会话鉴权。
+  rpc GetPcdTemplate(GetTemplateRequest) returns (TemplateRecord);
 }
 message ListTemplatesRequest {}
 message GetTemplateRequest {
