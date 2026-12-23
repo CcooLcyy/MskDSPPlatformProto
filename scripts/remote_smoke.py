@@ -163,7 +163,10 @@ class Smoke:
             "username": "remote-smoke", "display_name": "本地跨语言测试账号",
             "password": user_password,
         }, action="account")
-        device = self.api("/api/v1/devices", {"device_id": "smoke-device", "display_name": "本地模拟设备"})
+        device = self.api("/api/v1/devices", {
+            "device_id": "smoke-device", "display_name": "本地模拟设备", "device_sn": "000123",
+        })
+        assert device["device_sn"] == "000123"
         self.device_id = device["device_id"]
         self.device_auth = (("authorization", f"Bearer {device['token']}"),)
         address = f"127.0.0.1:{self.grpc_port}"
@@ -180,6 +183,7 @@ class Smoke:
         self.api(f"/api/v1/devices/{self.device_id}/grants", self.grants, method="PUT")
         visible = self.list_devices(self.msg(f"{REMOTE}.ListDevicesRequest"), metadata=self.user_auth, timeout=5).devices
         assert len(visible) == 1 and not visible[0].online
+        assert visible[0].device_id == self.device_id and visible[0].device_sn == "000123"
         self.open_rpc = self.rpc(f"{REMOTE}.RemoteAccessService", "OpenTunnel", f"{REMOTE}.TunnelFrame", True)
         self.attach_rpc = self.rpc(f"{REMOTE}.DeviceAccessService", "AttachTunnel", f"{REMOTE}.TunnelFrame", True)
         self.control_out = self.sender()

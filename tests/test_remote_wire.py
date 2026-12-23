@@ -36,6 +36,21 @@ class RemoteWireCompatibility(unittest.TestCase):
             self.pool.FindMessageTypeByName(f"{PACKAGE}.{name}")
         )
 
+    # 旧平台缺少设备编号，新平台用字段 8 返回原值，设备接入身份保持不变。
+    def test_device_serial_is_an_additive_string_on_the_authorized_list(self):
+        device = self.message("Device")
+        legacy = bytes.fromhex("0a016412016e18012001280132037373683a027631")
+        record = device.FromString(legacy)
+        self.assertEqual(record.device_sn, "")
+        self.assertEqual((record.device_id, record.display_name), ("d", "n"))
+        self.assertTrue(record.online and record.allow_grpc and record.allow_ssh)
+        self.assertEqual(list(record.services), ["ssh"])
+        self.assertEqual(record.agent_version, "v1")
+        record.device_sn = "000123"
+        self.assertEqual(record.SerializeToString(), legacy + b"\x42\x06" + b"000123")
+        for request in ("DeviceHello", "TunnelOpen"):
+            self.assertNotIn("device_sn", self.message(request).DESCRIPTOR.fields_by_name)
+
     # 固定客户端已知的二进制载荷标记，保证零字节/非UTF8数据不被文本转换。
     def test_binary_data_golden_wire(self):
         frame_type = self.message("TunnelFrame")
