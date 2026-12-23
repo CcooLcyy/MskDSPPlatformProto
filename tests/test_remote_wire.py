@@ -23,7 +23,7 @@ class RemoteWireCompatibility(unittest.TestCase):
             descriptor = Path(temporary) / "remote.pb"
             subprocess.run(
                 [compiler, "--proto_path=.", f"--descriptor_set_out={descriptor}",
-                 "platform/v1/remote.proto"],
+                 "platform/v1/remote.proto", "platform/v1/backup.proto"],
                 cwd=ROOT, check=True, capture_output=True,
             )
             descriptors = descriptor_pb2.FileDescriptorSet.FromString(descriptor.read_bytes())
@@ -36,7 +36,23 @@ class RemoteWireCompatibility(unittest.TestCase):
             self.pool.FindMessageTypeByName(f"{PACKAGE}.{name}")
         )
 
-    # 旧平台缺少设备编号，新平台用字段 8 返回原值，设备接入身份保持不变。
+    # 两条上传路径和预演均使用有序密文流，真正应用只接受一份确认许可。
+    def test_backup_stream_and_permit_contract(self):
+        for service, streaming in {
+            "BackupService": {"UploadBackup": (True, False), "PrepareRestore": (False, True)},
+            "BackupRelayService": {"ExportBackup": (False, True), "PreviewRestore": (True, False)},
+        }.items():
+            methods = self.pool.FindServiceByName(f"{PACKAGE}.{service}").methods_by_name
+            for name, flags in streaming.items():
+                method = methods[name]
+                self.assertEqual((method.client_streaming, method.server_streaming), flags)
+                frame = method.input_type if flags[0] else method.output_type
+                self.assertEqual(frame.full_name, PACKAGE + ".BackupFrame")
+        self.assertEqual(methods["ApplyRestore"].input_type.full_name, PACKAGE + ".RestorePermit")
+        permit = self.message("RestorePermit")(confirmation=b"c", mac=b"m")
+        self.assertEqual(permit.SerializeToString(), b"\x0a\x01c\x12\x01m")
+
+    # 旧平台缺少设备编号，新平台用字段 8 返回原值，连接和授权身份保持不变。
     def test_device_serial_is_an_additive_string_on_the_authorized_list(self):
         device = self.message("Device")
         legacy = bytes.fromhex("0a016412016e18012001280132037373683a027631")
