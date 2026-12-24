@@ -39,7 +39,8 @@ class RemoteWireCompatibility(unittest.TestCase):
     # 两条上传路径和预演均使用有序密文流，真正应用只接受一份确认许可。
     def test_backup_stream_and_permit_contract(self):
         for service, streaming in {
-            "BackupService": {"UploadBackup": (True, False), "PrepareRestore": (False, True)},
+            "BackupService": {"UploadBackup": (True, False), "PrepareRestore": (False, True),
+                              "GetRestoreSupplement": (False, True)},
             "BackupRelayService": {"ExportBackup": (False, True), "PreviewRestore": (True, False)},
         }.items():
             methods = self.pool.FindServiceByName(f"{PACKAGE}.{service}").methods_by_name
@@ -51,6 +52,18 @@ class RemoteWireCompatibility(unittest.TestCase):
         self.assertEqual(methods["ApplyRestore"].input_type.full_name, PACKAGE + ".RestorePermit")
         permit = self.message("RestorePermit")(confirmation=b"c", mac=b"m")
         self.assertEqual(permit.SerializeToString(), b"\x0a\x01c\x12\x01m")
+
+    # 原网络位不会隐式选择调度和装置覆盖，两项分别进入确认许可。
+    def test_backup_scope_and_availability(self):
+        confirmation = self.message("RestoreConfirmation").FromString(b"\x30\x01")
+        self.assertTrue(confirmation.include_network)
+        self.assertFalse(confirmation.include_dispatch or confirmation.include_vertical)
+        confirmation.include_dispatch = True
+        confirmation.include_vertical = True
+        self.assertEqual(confirmation.SerializeToString(), b"\x30\x01\x38\x01\x40\x01")
+        for kind in ("BackupHeader", "BackupRecord", "BackupStatus", "RestorePreview"):
+            message = self.message(kind)(address_state="ready", device_state="unavailable")
+            self.assertEqual(self.message(kind).FromString(message.SerializeToString()), message)
 
     # 设备页与版本页分开传输，排除目标不能改变旧客户端的单设备过滤语义。
     def test_backup_device_page_is_distinct_from_snapshot_history(self):
