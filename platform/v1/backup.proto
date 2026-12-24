@@ -7,6 +7,8 @@ service BackupService {
   rpc GetBackupHead(BackupTarget) returns (BackupHead);
   rpc UploadBackup(stream BackupFrame) returns (BackupRecord);
   rpc ListBackups(BackupQuery) returns (BackupList);
+  // 只读查询有备份的来源设备，按设备分页。选定后用 ListBackups 查单机历史。
+  rpc ListBackupDevices(BackupDeviceQuery) returns (BackupDeviceList);
   rpc PrepareRestore(RestoreSelection) returns (stream BackupFrame);
   rpc AuthorizeRestore(RestoreConfirmation) returns (RestorePermit);
 }
@@ -48,6 +50,26 @@ message BackupQuery {
 }
 message BackupList {
   repeated BackupRecord records = 1;
+  bool has_more = 2;
+}
+message BackupDeviceQuery {
+  // 换机时排除当前恢复目标。未连接目标时留空。
+  string exclude_device_id = 1;
+  string search = 2; // 按设备名称、铭牌编号或 ID 搜索。
+  uint32 limit = 3; // 缺省 50 台，最多 100 台。
+  uint32 offset = 4; // 跳过的设备数。
+}
+message BackupDevice {
+  string device_id = 1;
+  string device_sn = 2;
+  string display_name = 3;
+  int64 last_backup_at_ms = 4; // 与单机历史首条的 created_at_ms 一致。
+  uint64 backup_count = 5; // 此设备的全部版本数。
+  bool retired = 6; // 已注销设备仅对管理员可见。
+}
+message BackupDeviceList {
+  // 最近入库的设备在前。按完整设备 ID 去重，离线原机也可查询。
+  repeated BackupDevice devices = 1;
   bool has_more = 2;
 }
 message BackupProbe {

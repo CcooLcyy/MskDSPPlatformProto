@@ -52,6 +52,32 @@ class RemoteWireCompatibility(unittest.TestCase):
         permit = self.message("RestorePermit")(confirmation=b"c", mac=b"m")
         self.assertEqual(permit.SerializeToString(), b"\x0a\x01c\x12\x01m")
 
+    # 设备页与版本页分开传输，排除目标不能改变旧客户端的单设备过滤语义。
+    def test_backup_device_page_is_distinct_from_snapshot_history(self):
+        methods = self.pool.FindServiceByName(f"{PACKAGE}.BackupService").methods_by_name
+        for name, request, response in (
+            ("ListBackupDevices", "BackupDeviceQuery", "BackupDeviceList"),
+            ("ListBackups", "BackupQuery", "BackupList"),
+        ):
+            method = methods[name]
+            self.assertFalse(method.client_streaming or method.server_streaming)
+            self.assertEqual(method.input_type.full_name, f"{PACKAGE}.{request}")
+            self.assertEqual(method.output_type.full_name, f"{PACKAGE}.{response}")
+        query = self.message("BackupDeviceQuery")(
+            exclude_device_id="d", search="s", limit=20, offset=40,
+        )
+        self.assertEqual(query.SerializeToString(), bytes.fromhex("0a016412017318142028"))
+        self.assertEqual(self.message("BackupQuery")(device_id="d").SerializeToString(),
+                         bytes.fromhex("0a0164"))
+        page = self.message("BackupDeviceList")(
+            devices=[self.message("BackupDevice")(
+                device_id="d", device_sn="01", display_name="n",
+                last_backup_at_ms=150, backup_count=21, retired=True,
+            )], has_more=True,
+        )
+        self.assertEqual(page.SerializeToString(),
+                         bytes.fromhex("0a110a0164120230311a016e209601281530011001"))
+
     # 旧平台缺少设备编号，新平台用字段 8 返回原值，连接和授权身份保持不变。
     def test_device_serial_is_an_additive_string_on_the_authorized_list(self):
         device = self.message("Device")
