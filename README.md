@@ -17,6 +17,10 @@ MskDSP 平台的 Protocol Buffers 接口契约仓库，供平台服务、上位�
 - 上位机与下位机之间的设备接口继续由 `MskDSPProto` 维护。
 - 本仓库不包含平台业务实现、发布客户端或生成的代码。
 
+## 纵密凭据接口
+
+[纵密凭据同步协议](纵密凭据协议.md)按设备、装置绑定代次和角色保存已验证身份，单独使用受信 HTTPS 人员入口。凭据不随业务快照传输或恢复。
+
 ## 软件仓库接口
 
 契约位于 `platform/v1/software.proto`，命名空间为 `mskdsp.platform.software.v1`。

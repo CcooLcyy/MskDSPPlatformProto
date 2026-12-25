@@ -23,7 +23,8 @@ class RemoteWireCompatibility(unittest.TestCase):
             descriptor = Path(temporary) / "remote.pb"
             subprocess.run(
                 [compiler, "--proto_path=.", f"--descriptor_set_out={descriptor}",
-                 "platform/v1/remote.proto", "platform/v1/backup.proto"],
+                 "platform/v1/remote.proto", "platform/v1/backup.proto",
+                 "platform/v1/vertical_credentials.proto"],
                 cwd=ROOT, check=True, capture_output=True,
             )
             descriptors = descriptor_pb2.FileDescriptorSet.FromString(descriptor.read_bytes())
@@ -35,6 +36,34 @@ class RemoteWireCompatibility(unittest.TestCase):
         return message_factory.GetMessageClass(
             self.pool.FindMessageTypeByName(f"{PACKAGE}.{name}")
         )
+
+    # 纵密登录值只通过独立单角色接口获取，变更回执不携带登录值。
+    def test_vertical_credentials_separate_versions_and_receipts(self):
+        namespace = "mskdsp.platform.vertical.v1"
+        service = self.pool.FindServiceByName(f"{namespace}.VerticalCredentialService")
+        self.assertEqual(set(service.methods_by_name), {
+            "GetCredential", "PutCredential", "InvalidateCredential", "ResetBinding",
+        })
+        for method in service.methods:
+            self.assertFalse(method.client_streaming or method.server_streaming)
+            self.assertNotIn("password", method.input_type.fields_by_name)
+            if method.name == "GetCredential":
+                self.assertIn("auth_value", method.output_type.fields_by_name)
+                self.assertEqual(method.output_type.fields_by_name["verified_at_ms"].number, 9)
+                continue
+            self.assertEqual(method.output_type.full_name, f"{namespace}.CredentialReceipt")
+            self.assertNotIn("auth_value", method.output_type.fields_by_name)
+            self.assertNotIn("username", method.output_type.fields_by_name)
+            fields = method.input_type.fields_by_name
+            if method.name == "PutCredential":
+                self.assertEqual(fields["confirmed_at_ms"].number, 8)
+            self.assertIn("request_id", fields)
+            self.assertIn("expected_generation", fields)
+            if method.name == "ResetBinding":
+                self.assertIn("expected_administrator_revision", fields)
+                self.assertIn("expected_operator_revision", fields)
+            else:
+                self.assertIn("expected_revision", fields)
 
     # 旧设备列表沿用原连接，新列表添加来源位，既有服务和设备 ID 不变。
     def test_field_relay_device_source(self):
