@@ -36,6 +36,33 @@ class RemoteWireCompatibility(unittest.TestCase):
             self.pool.FindMessageTypeByName(f"{PACKAGE}.{name}")
         )
 
+    # 旧设备列表沿用原连接，新列表添加来源位，既有服务和设备 ID 不变。
+    def test_field_relay_device_source(self):
+        device = self.message("Device")
+        old = bytes.fromhex("0a016418013203737368")
+        row = device.FromString(old)
+        self.assertTrue(row.online)
+        self.assertFalse(row.via_relay)
+        row.via_relay = True
+        self.assertEqual(row.SerializeToString(), old + b"\x48\x01")
+        self.assertEqual((row.device_id, list(row.services)), ("d", ["ssh"]))
+
+    # 中继两端用同一独立双向流服务，外层只含路由、随机数和密文。
+    def test_field_relay_streams_and_packet(self):
+        service = self.pool.FindServiceByName(f"{PACKAGE}.FieldRelayService")
+        self.assertEqual(set(service.methods_by_name), {"ConnectRelay", "AttachRelay"})
+        for method in service.methods:
+            self.assertTrue(method.client_streaming and method.server_streaming)
+            self.assertEqual(method.input_type.full_name, f"{PACKAGE}.RelayPacket")
+            self.assertEqual(method.output_type.full_name, f"{PACKAGE}.RelayPacket")
+        packet = self.message("RelayPacket")
+        self.assertEqual([f.name for f in packet.DESCRIPTOR.fields],
+                         ["device_id", "nonce", "tunnel_id", "sealed"])
+        golden = bytes.fromhex("0a0164120200ff1a017422028000")
+        value = packet(device_id="d", nonce=b"\x00\xff", tunnel_id="t", sealed=b"\x80\x00")
+        self.assertEqual(value.SerializeToString(), golden)
+        self.assertEqual(packet.FromString(golden), value)
+
     # 两条上传路径和预演均使用有序密文流，真正应用只接受一份确认许可。
     def test_backup_stream_and_permit_contract(self):
         for service, streaming in {

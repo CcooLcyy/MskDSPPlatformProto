@@ -40,14 +40,15 @@ MskDSP 平台的 Protocol Buffers 接口契约仓库，供平台服务、上位�
 
 契约位于 `platform/v1/remote.proto`，命名空间为 `mskdsp.platform.remote.v1`。复用平台现有 gRPC 监听地址；设备控制连接与每条数据隧道使用独立的双向流。
 
-- `DeviceAccessService.ConnectDevice`：下位机使用独立设备 Bearer 令牌上线，首帧为 `hello`，接收平台打开隧道通知；每 30 秒发送完整服务列表心跳。
+- `DeviceAccessService.ConnectDevice` 使用独立设备 Bearer 令牌上线，首帧为 `hello`，按平台下发的 5 秒间隔发送完整服务列表心跳。
+- `FieldRelayService` 支持已备案 DSP 在原远程离线时通过现场上位机自动中继。原远程恢复后自动切回，设备 ID、账号授权和办公室操作入口保持不变。详见[现场中继协议](现场中继协议.md)。
 - `DeviceAccessService.AttachTunnel`：下位机先连接本机服务或固定纵密目标，再使用设备凭据和一次性票据附着数据流。票据绑定设备和当前控制连接，15 秒有效且仅消费一次。
 - `RemoteAccessService.ListDevices` 按上位机登录账号返回获授权设备，包含离线设备，不包含设备凭据或现场地址。
 - `RemoteAccessService.OpenTunnel`：上位机首帧指定设备及服务名称，平台授权并配对设备数据流；收到 `ready` 后转发 `data`，支持方向独立的 `half_close` 和完整 `close`。
 
 设备列表中的 `Device.device_sn`（字段 8）是平台备案的铭牌编号。按字符串传输，保留前导零。旧平台未发送该字段以及存量设备未补录编号时，上位机均读到空字符串。名称和编号用于辨认和搜索，设备登录、权限、隧道和直连身份关联仍使用完整的 `device_id`。设备握手无需提交铭牌编号。
 
-服务名称为 `ModuleManager`、下位机允许且实际运行的模块名、`ssh` 或固定纵密服务 `vertical-security`；不能传任意 URL/IP/端口。每帧 1～65536 字节，每设备最多 16 条隧道，背压等待最多 30 秒。隧道断开不重放字节，设备重连不恢复旧隧道。协议逐项错误码、首帧及超时要求以 RPC 中文注释为准。
+服务名称为 `ModuleManager`、下位机允许且实际运行的模块名、`ssh` 或固定纵密服务 `vertical-security`；不能传任意 URL/IP/端口。每帧 1～65536 字节，每设备最多 64 条隧道，背压等待最多 30 秒。隧道断开不重放字节，设备重连不恢复旧隧道。协议逐项错误码、首帧及超时要求以 RPC 中文注释为准。
 
 另有上位机内部纵密维护服务 `vertical-security`，仅由启用 SSH 维护能力的下位机登记，目标固定为 `11.22.33.44:8888`。平台将其与 `ssh` 一样按现有 `allow_ssh` 授权、过滤列表和动态撤权；仅 `allow_grpc` 不能使用该服务。该扩展沿用现有服务名称字段和字节流契约，不引入协议字段、任意目标参数或通用 IP 通道。纵密 TLS 和账号认证由上位机与装置处理，平台仅转发。
 
